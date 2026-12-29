@@ -9,3 +9,6 @@ build/
 dist/
 *.spec
 data/*.csv
+node_modules/
+web/node_modules/
+web/dist/

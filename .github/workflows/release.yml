@@ -1,4 +1,4 @@
-name: Release — Build & Publish .exe
+name: Release — Build & Publish Standalone HTML
 
 on:
   push:
@@ -13,67 +13,58 @@ permissions:
   contents: write
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-
-      - name: Install test dependencies
-        run: |
-          pip install polars pyyaml pytest pytest-cov
-
-      - name: Run tests
-        run: |
-          python -m pytest tests/ -v \
-            --cov=src/domain \
-            --cov=src/application \
-            --cov=src/infrastructure \
-            --cov-fail-under=90
-
   build:
-    needs: test
-    runs-on: windows-latest
+    name: Build standalone ApoiaseExporter.html
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.11"
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
-        run: |
-          pip install polars pyyaml customtkinter pyinstaller
+        run: npm ci
 
-      - name: Build .exe with PyInstaller
-        run: python build.py
+      - name: Build single-file HTML
+        run: npm run build
 
-      - name: Upload .exe artifact
+      - name: Verify domain logic and self-contained bundle
+        run: npm test
+
+      - name: Prepare release asset
+        run: cp dist/index.html dist/ApoiaseExporter.html
+
+      - name: Upload HTML artifact
         uses: actions/upload-artifact@v4
         with:
           name: ApoiaseExporter
-          path: dist/ApoiaseExporter.exe
+          path: web/dist/ApoiaseExporter.html
 
   release:
     needs: build
     runs-on: ubuntu-latest
+
     steps:
-      - name: Download .exe artifact
+      - name: Download HTML artifact
         uses: actions/download-artifact@v4
         with:
           name: ApoiaseExporter
-          path: dist/
+          path: release-assets/
 
       - name: Determine version tag
         id: version
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+            echo "tag=${{ github.event.inputs.version }}" >> "$GITHUB_OUTPUT"
           else
-            echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+            echo "tag=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Create GitHub Release
@@ -84,13 +75,15 @@ jobs:
           body: |
             ## Apoia-se Exporter ${{ steps.version.outputs.tag }}
 
-            ### Como usar
-            1. Baixe o arquivo `ApoiaseExporter.exe` abaixo
-            2. Abra o executável (não precisa instalar nada)
-            3. Importe o CSV exportado do Apoia-se
-            4. Clique em "Processar" e veja os resultados
+            Nova versão em **arquivo único HTML** (`ApoiaseExporter.html`) — tema **Resident Evil 4 Typewriter**, categorias dinâmicas (`7`, `18`, `60+` e livre) e interface SPA moderna.
 
-            > **Nota:** Não é necessário ter Python instalado.
-          files: dist/ApoiaseExporter.exe
+            ### Como usar
+            1. Baixe o arquivo **`ApoiaseExporter.html`** abaixo
+            2. Dê um duplo clique para abrir no navegador (Chrome, Edge, Firefox ou Brave)
+            3. Importe o CSV exportado do Apoia-se (ou clique em **Carregar demo**)
+            4. Configure as categorias desejadas em **Categorias** e exporte em YAML, JSON ou CSV
+
+            > **Zero instalação:** não precisa de Python, Node.js, servidor ou internet. Tudo roda localmente no seu computador.
+          files: release-assets/ApoiaseExporter.html
           draft: false
           prerelease: false
